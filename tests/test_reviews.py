@@ -511,3 +511,96 @@ def test_profile_change_reject_and_external_restrictions_and_admin_rename_archiv
     assert root_client.get("/api/auth/me").json()["display_name"] == "站长新名字"
     root_row = root_client.get(f"/api/admin/users/{root_before['id']}").json()
     assert root_before["display_name"] in root_row["former_names"]
+
+
+def test_enroll_year_edit_review_and_signup_preview_export(app, root_client):
+    """降级转专业支持在审核与管理端修改年级，并在报名预览与导出中体现最新年级。"""
+    import io
+    from datetime import UTC, datetime, timedelta
+
+    import openpyxl
+
+    created = root_client.post(
+        "/api/admin/users",
+        json={
+            "student_id": MEMBER_STUDENT_ID,
+            "password": MEMBER_PASSWORD,
+            "display_name": "转专业同学",
+            "role": "member",
+        },
+    )
+    assert created.status_code == 201, created.text
+    uid = created.json()["id"]
+    assert created.json()["enroll_year"] == 2026
+
+    # 1. 成员提交降级转专业申请（2026 -> 2027），审批通过后生效并递增 honor_revision
+    with Session(db_module.get_engine()) as db:
+        rev_before = db.get(User, uid).honor_revision
+
+    with TestClient(app) as member:
+        assert (
+            member.post(
+                "/api/auth/login",
+                json={"student_id": MEMBER_STUDENT_ID, "password": MEMBER_PASSWORD},
+            ).status_code
+            == 200
+        )
+        req = member.post(
+            "/api/auth/me/change-requests",
+            json={"enroll_year": 2027, "reason": "降级转专业至 27 级"},
+        )
+        assert req.status_code == 201, req.text
+        body = req.json()
+        assert body["before"]["enroll_year"] == 2026
+        assert body["after"]["enroll_year"] == 2027
+        assert member.get("/api/auth/me").json()["enroll_year"] == 2026
+
+        assert (
+            root_client.post(f"/api/admin/reviews/{body['id']}/approve", json={}).status_code
+            == 200
+        )
+        assert member.get("/api/auth/me").json()["enroll_year"] == 2027
+
+        with Session(db_module.get_engine()) as db:
+            assert db.get(User, uid).honor_revision == rev_before + 1
+
+        # 2. 限制 2027 级的比赛报名允许该成员报名，且预览与导出的年级均为 2027 级
+        signup = root_client.post(
+            "/api/admin/signups",
+            json={
+                "name": "27 级校赛选拔",
+                "open_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+                "required_years": [2027],
+                "fields": [{"label": "队名", "type": "text", "required": True}],
+            },
+        ).json()
+        field_key = signup["fields"][0]["key"]
+        assert (
+            member.post(
+                f"/api/signups/{signup['id']}/entries",
+                json={"answers": {field_key: "新征程"}},
+            ).status_code
+            == 200
+        )
+
+    entries = root_client.get(f"/api/admin/signups/{signup['id']}/entries").json()
+    assert len(entries) == 1
+    assert entries[0]["enroll_year"] == 2027
+
+    exported = root_client.get(f"/api/admin/signups/{signup['id']}/export")
+    assert exported.status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(exported.content))
+    rows = list(wb.active.iter_rows(values_only=True))
+    assert rows[0][:5] == ("姓名", "学号", "年级", "班级", "队名")
+    assert rows[1][2] == "2027 级"
+    assert rows[1][4] == "新征程"
+
+    # 3. 管理员直接修改年级与传 0 恢复学号解析值
+    p1 = root_client.patch(f"/api/admin/users/{uid}", json={"enroll_year": 2028})
+    assert p1.status_code == 200 and p1.json()["enroll_year"] == 2028
+    existing_entries = root_client.get(f"/api/admin/signups/{signup['id']}/entries").json()
+    assert existing_entries[0]["enroll_year"] == 2028
+    p_reset = root_client.patch(f"/api/admin/users/{uid}", json={"enroll_year": 0})
+    assert p_reset.status_code == 200 and p_reset.json()["enroll_year"] == 2026
+    # 非法年份（如 99）被拒绝
+    assert root_client.patch(f"/api/admin/users/{uid}", json={"enroll_year": 99}).status_code == 422

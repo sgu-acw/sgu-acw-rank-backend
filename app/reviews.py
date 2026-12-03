@@ -174,7 +174,8 @@ def create_profile_change_review(
         )
 
     if user.is_external and (
-        payload.college_override is not None
+        payload.enroll_year is not None
+        or payload.college_override is not None
         or payload.major_override is not None
         or payload.class_no is not None
     ):
@@ -188,6 +189,10 @@ def create_profile_change_review(
         after["display_name"] = payload.display_name
 
     if not user.is_external:
+        if payload.enroll_year is not None and payload.enroll_year != user.enroll_year:
+            before["enroll_year"] = user.enroll_year
+            after["enroll_year"] = payload.enroll_year
+
         if payload.college_override is not None:
             next_college_override = payload.college_override.strip() or None
             resolved_next = next_college_override or academic.college_name(user.college_code)
@@ -306,6 +311,11 @@ def approve_review_request(
         if isinstance(new_name, str) and new_name.strip():
             apply_display_name_change(user, new_name)
         if not user.is_external:
+            if "enroll_year" in after and after["enroll_year"] is not None:
+                next_year = int(after["enroll_year"])  # type: ignore[arg-type]
+                if next_year != user.enroll_year:
+                    user.enroll_year = next_year
+                    user.honor_revision += 1
             if "college_override" in after:
                 raw_college = after.get("college_override")
                 user.college_override = (

@@ -238,6 +238,7 @@ class EntryOut(BaseModel):
     display_name: str
     signature: str = ""
     student_id: str
+    enroll_year: int = 0
     class_label: str | None
     answers: dict
     created_at: datetime
@@ -615,8 +616,9 @@ def admin_entries(
             user_id=e.user_id,
             display_name=users[e.user_id].display_name if e.user_id in users else "",
             signature=users[e.user_id].signature if e.user_id in users else "",
-            student_id=users.get(e.user_id).student_id if users.get(e.user_id) else "",
-            class_label=users.get(e.user_id).class_label if users.get(e.user_id) else None,
+            student_id=users[e.user_id].student_id if e.user_id in users else "",
+            enroll_year=users[e.user_id].enroll_year if e.user_id in users else 0,
+            class_label=users[e.user_id].class_label if e.user_id in users else None,
             answers=json.loads(e.answers_json or "{}"),
             created_at=e.created_at,
             updated_at=e.updated_at,
@@ -654,12 +656,21 @@ def admin_export(
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = _safe_sheet_title(s.name)
-    headers = ["姓名", "学号", "班级"] + [f["label"] for f in fields] + ["报名时间", "更新时间"]
+    headers = [
+        "姓名",
+        "学号",
+        "年级",
+        "班级",
+        *[f["label"] for f in fields],
+        "报名时间",
+        "更新时间",
+    ]
     ws.append([_safe_excel_cell(h) for h in headers])
     for e in entries:
         row: list[object] = [
             _safe_excel_cell(e.display_name),
             _safe_excel_cell(e.student_id),
+            _safe_excel_cell(f"{e.enroll_year} 级" if e.enroll_year else ""),
             _safe_excel_cell(e.class_label or ""),
         ]
         for f in fields:

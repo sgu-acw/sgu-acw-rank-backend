@@ -423,6 +423,20 @@ def update_user(
     if payload.class_no is not None:
         user.class_no = payload.class_no
 
+    if payload.enroll_year is not None:
+        if user.is_external:
+            raise HTTPException(status_code=400, detail="校外账号不支持修改年级")
+        if payload.enroll_year == 0:
+            try:
+                next_year = parse_student_id(user.student_id).enroll_year
+            except StudentIdError:
+                next_year = 0
+        else:
+            next_year = payload.enroll_year
+        if next_year != user.enroll_year:
+            user.enroll_year = next_year
+            user.honor_revision += 1
+
     db.add(user)
     db.commit()
     db.refresh(user)

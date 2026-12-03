@@ -221,6 +221,15 @@ class UpdateUserAdminRequest(BaseModel):
     major_override: str | None = Field(default=None, max_length=64)
     #: 班级序号，学号第 8 位。0 表示未分班（不显示班级）。
     class_no: int | None = Field(default=None, ge=0, le=99)
+    #: 入学年级（如 2025）；0 表示恢复为按学号解析的入学年份。
+    enroll_year: int | None = Field(default=None, ge=0, le=2099)
+
+    @field_validator("enroll_year")
+    @classmethod
+    def _valid_enroll_year(cls, value: int | None) -> int | None:
+        if value is not None and value != 0 and value < 2000:
+            raise ValueError("请输入 4 位入学年份，例如 2025")
+        return value
 
     @field_validator("role")
     @classmethod
@@ -772,6 +781,7 @@ class CreateProfileChangeRequest(BaseModel):
     """成员提交的改名 / 更改个人资料申请（需管理员审核）。"""
 
     display_name: str | None = Field(default=None, min_length=1, max_length=32)
+    enroll_year: int | None = Field(default=None, ge=2000, le=2099)
     college_override: str | None = Field(default=None, max_length=64)
     major_override: str | None = Field(default=None, max_length=64)
     class_no: int | None = Field(default=None, ge=0, le=99)

@@ -687,7 +687,9 @@ def test_daily_editorials_posts_signups_push_workshop_learning(env):
     ws = wb.active
     assert ws.title
     rows = list(ws.iter_rows(values_only=True))
-    assert rows[1][3] == "'=CMD|' /C calc'!A0"
+    assert rows[0][:4] == ("姓名", "学号", "年级", "班级")
+    assert rows[1][2] == "2024 级"
+    assert rows[1][4] == "'=CMD|' /C calc'!A0"
 
     # 推送：外链 URL 被拒绝；admins 群体排除已停用管理员
     bad_push = admin.post(
