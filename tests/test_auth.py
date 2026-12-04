@@ -1291,6 +1291,24 @@ def test_college_and_major_names_resolved_from_codes(client, root_client):
     assert me["major_name"] == "软件工程"
 
 
+@pytest.mark.parametrize(
+    ("student_id", "college", "major", "label"),
+    [
+        ("26125101001", "信息工程学院", "人工智能", "信工人智 1 班"),
+        ("26119041001", "体育学院", "体育康养", "体育体康 1 班"),
+    ],
+)
+def test_2026_major_profile_and_options(client, root_client, student_id, college, major, label):
+    invite = _make_invite(root_client)
+    _register_and_login(client, root_client, invite["code"], student_id=student_id)
+    me = client.get("/api/auth/me").json()
+    assert me["college_name"] == college
+    assert me["major_name"] == major
+    assert me["class_label"] == label
+    assert major in client.get("/api/auth/academics").json()["majors"][college]
+    assert major in root_client.get("/api/admin/academics").json()["majors"][college]
+
+
 def test_admin_can_override_college_name(client, root_client):
     """管理员可以改学院名。
 
