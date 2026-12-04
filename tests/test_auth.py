@@ -1294,7 +1294,7 @@ def test_college_and_major_names_resolved_from_codes(client, root_client):
 @pytest.mark.parametrize(
     ("student_id", "college", "major", "label"),
     [
-        ("26125101001", "信息工程学院", "人工智能", "信工人智 1 班"),
+        ("26125101001", "信息工程学院", "人工智能", "信工人工智能 1 班"),
         ("26119041001", "体育学院", "体育康养", "体育体康 1 班"),
     ],
 )
